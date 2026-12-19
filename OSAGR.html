@@ -1,0 +1,1040 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>OSAGR</title>
+<meta name="claude:search" content="OSAGR — неоновый браузер-прототип в одной странице. Вводите запрос и открывайте выдачу в Google, Яндексе, DuckDuckGo или Bing, смотрите и очищайте историю поиска, открывайте вкладки инкогнито. Premium включается промокодом и открывает простого ИИ-помощника, который отвечает на 100 вопросов. Зелёно-жёлтое неоновое оформление, стартовая страница, поисковик.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700&family=Monoton&display=swap">
+<style>
+:root {
+  /* Layout: browser chrome (tab strip + toolbar) over one stage. Home = wordmark and big search over a synthwave floor.
+     Results = engine link cards. History and AI open as right-hand drawers; Premium is a modal. */
+  --bg: #050b07;
+  --bg2: #09140d;
+  --panel: #0d1a12;
+  --panel2: #132418;
+  --line: #21402c;
+  --fg: #f0fff2;
+  --muted: #93b79f;
+  --amber: #ffe94d;
+  --ok: #4dffa6;
+  --bad: #ff7a93;
+  --acc: #3dff7a;
+  --acc-rgb: 61, 255, 122;
+  --acc2: #ffe94d;
+  --acc2-rgb: 255, 233, 77;
+  --font-ui: 'Exo 2', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-logo: 'Monoton', 'Arial Black', Impact, sans-serif;
+  color-scheme: dark;
+}
+body.incog {
+  --bg: #050409;
+  --bg2: #0a0814;
+  --panel: #0f0c1d;
+  --panel2: #171230;
+  --line: #2a2250;
+  --acc: #b18cff;
+  --acc-rgb: 177, 140, 255;
+  --acc2: #6f8bff;
+  --acc2-rgb: 111, 139, 255;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.5 var(--font-ui);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 12px;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.omni input:focus-visible { outline: none; }
+
+/* ---------- background stage ---------- */
+.stage { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.stage::before {
+  content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(60% 40% at 50% 0%, rgba(var(--acc2-rgb), .16), transparent 70%),
+    radial-gradient(50% 35% at 88% 100%, rgba(var(--acc-rgb), .12), transparent 70%);
+}
+.floor {
+  position: absolute; left: -50%; right: -50%; bottom: -2%; height: 48%;
+  transform: perspective(420px) rotateX(62deg); transform-origin: 50% 100%;
+  background-image:
+    linear-gradient(rgba(var(--acc2-rgb), .6) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--acc2-rgb), .6) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: linear-gradient(to top, #000 8%, transparent 85%);
+  mask-image: linear-gradient(to top, #000 8%, transparent 85%);
+  opacity: .7;
+  animation: drive 2.6s linear infinite;
+  transition: opacity .3s;
+}
+body[data-view="results"] .floor { opacity: .16; }
+@keyframes drive { to { background-position: 0 48px; } }
+
+/* ---------- chrome ---------- */
+.chrome { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; flex: none; }
+.tabstrip { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.brand-mini {
+  font-family: var(--font-logo); font-size: 1.15rem; letter-spacing: .08em; flex: none;
+  color: #eaffd6; text-shadow: 0 0 8px rgba(var(--acc-rgb), .9), 0 0 18px rgba(var(--acc-rgb), .5);
+}
+.tabs { display: flex; gap: 6px; overflow-x: auto; min-width: 0; flex: 0 1 auto; padding: 4px 2px; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  display: flex; align-items: center; flex: none; max-width: 200px; min-width: 110px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+}
+.tab.active { border-color: var(--acc); background: var(--panel2); box-shadow: 0 0 14px rgba(var(--acc-rgb), .3); }
+.tab.incog:not(.active) { border-style: dashed; }
+.tab-main { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; padding: 7px 4px 7px 11px; border: 0; background: transparent; text-align: left; }
+.tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.tab-main svg { flex: none; color: var(--acc); }
+.tab-x { flex: none; width: 28px; height: 28px; margin-right: 3px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 1.1rem; line-height: 1; }
+.tab-x:hover { color: var(--fg); background: rgba(var(--acc2-rgb), .18); }
+.icon-btn {
+  flex: none; display: inline-grid; place-items: center; width: 38px; height: 38px;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--fg);
+}
+.icon-btn:hover { border-color: var(--acc); box-shadow: 0 0 12px rgba(var(--acc-rgb), .35); }
+.icon-btn.incog-new:hover { border-color: #b18cff; box-shadow: 0 0 12px rgba(177, 140, 255, .4); }
+
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.omni {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 5px 5px 5px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line);
+  transition: border-color .2s, box-shadow .2s;
+}
+.toolbar .omni { flex: 1 1 300px; }
+.omni:focus-within { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc), 0 0 24px rgba(var(--acc-rgb), .35); }
+.omni svg { flex: none; color: var(--acc); }
+.omni input { flex: 1; min-width: 0; padding: 8px 2px; border: 0; background: transparent; outline: none; }
+.omni input::placeholder { color: var(--muted); }
+.engine {
+  flex: none; max-width: 40%; padding: 7px 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--panel2); font-size: .9rem; cursor: pointer;
+}
+.btn-go {
+  flex: none; padding: 8px 18px; border: 0; border-radius: 999px; font-weight: 700; color: #07050f;
+  background: linear-gradient(90deg, var(--acc), var(--acc2));
+}
+.btn-go:hover { box-shadow: 0 0 18px rgba(var(--acc2-rgb), .55); }
+.tool-actions { display: flex; gap: 8px; margin-left: auto; }
+.pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); font-weight: 600;
+}
+.pill:hover, .pill[aria-expanded="true"] { border-color: var(--acc); box-shadow: 0 0 14px rgba(var(--acc-rgb), .3); }
+.pill svg { flex: none; }
+.pill.premium { border-color: rgba(255, 233, 77, .55); color: var(--amber); }
+.pill.premium:hover { border-color: var(--amber); box-shadow: 0 0 16px rgba(255, 233, 77, .4); }
+.pill.premium.on { background: rgba(255, 233, 77, .12); box-shadow: 0 0 16px rgba(255, 233, 77, .35); }
+.pill .state { display: none; }
+.pill.on .state { display: inline; }
+
+/* ---------- views ---------- */
+.view { position: relative; z-index: 1; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-block: 18px 28px; }
+.home { display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; padding-top: clamp(8px, 7vh, 72px); }
+.wordmark {
+  margin: 0; font-family: var(--font-logo); font-weight: 400; line-height: 1.05; letter-spacing: .05em;
+  font-size: clamp(3.2rem, 16vw, 8rem); color: #f4ffd8;
+  text-shadow: 0 0 6px rgba(var(--acc-rgb), .95), 0 0 22px rgba(var(--acc-rgb), .7), 0 0 64px rgba(var(--acc-rgb), .45);
+  animation: flicker 1.3s linear 1;
+}
+@keyframes flicker { 0%, 18%, 22%, 25%, 53%, 57%, 100% { opacity: 1; } 20%, 24%, 55% { opacity: .5; } }
+.tagline { margin: 0; color: var(--muted); letter-spacing: .16em; text-transform: uppercase; font-size: .78rem; }
+.omni.big {
+  width: 100%; max-width: 720px; padding: 8px 8px 8px 20px; border: 1.5px solid transparent;
+  background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(90deg, var(--acc), var(--acc2)) border-box;
+  box-shadow: 0 0 34px rgba(var(--acc-rgb), .2);
+}
+.omni.big:focus-within { box-shadow: 0 0 44px rgba(var(--acc2-rgb), .38); }
+.omni.big input { font-size: 1.1rem; padding: 10px 4px; }
+.omni.big .btn-go { padding: 11px 22px; }
+.row-label { margin: 0; color: var(--muted); font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.chip {
+  padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line); background: rgba(13, 26, 18, .75);
+  font-size: .9rem; max-width: 100%; overflow-wrap: anywhere; text-align: left;
+}
+.chip:hover { border-color: var(--acc2); box-shadow: 0 0 12px rgba(var(--acc2-rgb), .35); }
+.block { display: flex; flex-direction: column; gap: 10px; align-items: center; width: 100%; }
+.incog-note {
+  width: 100%; max-width: 560px; padding: 14px 16px; border-radius: 14px; text-align: left;
+  border: 1px dashed rgba(var(--acc-rgb), .6); background: rgba(var(--acc-rgb), .07);
+}
+.incog-note strong { color: var(--acc); }
+.incog-note p { margin: 4px 0 0; color: var(--muted); font-size: .92rem; }
+
+.results { max-width: 820px; margin-inline: auto; display: flex; flex-direction: column; gap: 14px; }
+.eyebrow { margin: 0; color: var(--muted); letter-spacing: .14em; text-transform: uppercase; font-size: .75rem; }
+.results h2 { margin: 0; font-size: clamp(1.5rem, 5vw, 2.3rem); line-height: 1.15; overflow-wrap: anywhere; text-wrap: balance; }
+.results h3 { margin: 10px 0 0; font-size: .85rem; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; font-weight: 600; }
+.lead { margin: 0; color: var(--muted); max-width: 60ch; }
+.primary-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px;
+  border-radius: 16px; border: 1.5px solid transparent; text-decoration: none; color: var(--fg); font-weight: 700; font-size: 1.15rem;
+  background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(90deg, var(--acc), var(--acc2)) border-box;
+  box-shadow: 0 0 30px rgba(var(--acc-rgb), .22); overflow-wrap: anywhere;
+}
+.primary-link:hover { box-shadow: 0 0 40px rgba(var(--acc2-rgb), .38); }
+.primary-link svg { flex: none; color: var(--acc); }
+.hint { margin: 0; color: var(--muted); font-size: .88rem; }
+.engine-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.engine-card {
+  display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; min-width: 0;
+  border: 1px solid var(--line); background: var(--panel); text-decoration: none; color: var(--fg);
+}
+.engine-card:hover { border-color: var(--acc); box-shadow: 0 0 14px rgba(var(--acc-rgb), .3); }
+.engine-card small { color: var(--muted); overflow-wrap: anywhere; }
+
+/* ---------- drawers, modal, toast ---------- */
+.scrim { position: fixed; inset: 0; z-index: 20; background: rgba(2, 8, 4, .62); }
+.drawer {
+  position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: min(430px, 100%);
+  display: flex; flex-direction: column; gap: 12px; min-height: 0;
+  background: var(--panel); border-left: 1px solid var(--line); box-shadow: -20px 0 60px rgba(0, 0, 0, .5);
+  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) 16px;
+  animation: slideIn .22s ease-out;
+}
+@keyframes slideIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.drawer-head h2 { margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 8px; }
+.badge { padding: 2px 9px; border-radius: 999px; font-size: .72rem; font-weight: 700; letter-spacing: .06em; color: #07050f; background: var(--amber); }
+.close { width: 34px; height: 34px; font-size: 1.2rem; line-height: 1; }
+.field {
+  width: 100%; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); outline: none;
+}
+.field:focus { border-color: var(--acc); box-shadow: 0 0 14px rgba(var(--acc-rgb), .3); }
+.hist-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.hist-item { display: flex; align-items: stretch; gap: 6px; }
+.hist-open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 9px 12px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); text-align: left;
+}
+.hist-open:hover { border-color: var(--acc); }
+.hist-q { overflow-wrap: anywhere; }
+.hist-t { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hist-del { flex: none; width: 38px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 1.1rem; }
+.hist-del:hover { color: var(--bad); border-color: var(--bad); }
+.empty { padding: 18px 8px; color: var(--muted); text-align: center; }
+.drawer-foot { display: flex; flex-direction: column; gap: 8px; }
+.drawer-foot .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn { padding: 9px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); font-weight: 600; }
+.btn:hover:not(:disabled) { border-color: var(--acc); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.danger { border-color: rgba(255, 122, 147, .6); color: var(--bad); }
+.btn.danger:hover:not(:disabled) { border-color: var(--bad); box-shadow: 0 0 14px rgba(255, 122, 147, .3); }
+.btn.primary { border: 0; color: #07050f; background: linear-gradient(90deg, var(--amber), var(--acc)); }
+.btn.primary:hover { box-shadow: 0 0 18px rgba(255, 233, 77, .5); }
+.btn.link { border: 0; background: transparent; color: var(--acc); padding: 6px 4px; text-align: left; }
+
+.log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.msg { max-width: 90%; padding: 10px 13px; border-radius: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.msg.me { align-self: flex-end; background: rgba(var(--acc2-rgb), .14); border: 1px solid rgba(var(--acc2-rgb), .5); }
+.msg.bot { align-self: flex-start; background: var(--panel2); border: 1px solid rgba(var(--acc-rgb), .45); }
+.msg .chips { justify-content: flex-start; margin-top: 8px; }
+.dots { display: inline-flex; gap: 4px; padding: 4px 0; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--acc); animation: blink 1s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: .15s; }
+.dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+.ai-chips { justify-content: flex-start; }
+.ai-form { display: flex; gap: 8px; }
+.ai-form .field { flex: 1; min-width: 0; }
+.qlist { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.qlist h3 { margin: 14px 0 4px; font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: var(--acc); }
+.qlist h3:first-child { margin-top: 0; }
+.qbtn { text-align: left; padding: 7px 10px; border-radius: 10px; border: 1px solid transparent; background: transparent; }
+.qbtn:hover { border-color: var(--line); background: var(--panel2); }
+
+.modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: rgba(2, 8, 4, .7); }
+.modal-card {
+  width: min(440px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 22px; border-radius: 18px;
+  background: var(--panel); border: 1px solid rgba(255, 233, 77, .6); box-shadow: 0 0 44px rgba(255, 233, 77, .22);
+}
+.modal-card h2 { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--amber); }
+.modal-card p { margin: 0; color: var(--muted); }
+.modal-card label { font-weight: 600; font-size: .9rem; }
+.modal-card form { display: flex; flex-direction: column; gap: 10px; }
+.modal-card .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.err { color: var(--bad); font-size: .9rem; }
+.shake { animation: shake .35s; }
+@keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.toast {
+  position: fixed; z-index: 50; left: 50%; transform: translateX(-50%);
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 32px);
+  padding: 10px 18px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--acc);
+  box-shadow: 0 0 22px rgba(var(--acc-rgb), .35);
+}
+
+@media (max-width: 560px) {
+  .pill.slim .label { display: none; }
+  .pill.slim { padding: 9px 12px; }
+  .brand-mini { display: none; }
+  .omni { flex-wrap: wrap; border-radius: 22px; padding: 8px 10px 10px 14px; }
+  .omni input { flex: 1 1 calc(100% - 34px); }
+  .omni .engine { flex: 1 1 40%; max-width: none; }
+  .omni .btn-go { flex: 1 1 40%; }
+  .omni.big { padding: 12px 12px 12px 16px; border-radius: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+
+<div class="stage" aria-hidden="true"><div class="floor"></div></div>
+
+<header class="chrome">
+  <div class="tabstrip">
+    <span class="brand-mini" aria-hidden="true">OSAGR</span>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Вкладки"></div>
+    <button type="button" class="icon-btn" id="newTab" title="Новая вкладка" aria-label="Новая вкладка">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button type="button" class="icon-btn incog-new" id="newIncog" title="Новая вкладка инкогнито" aria-label="Новая вкладка инкогнито">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18"/><path d="M6 11l1.6-5.2a1 1 0 0 1 1-.8h6.8a1 1 0 0 1 1 .8L18 11"/><circle cx="8" cy="16.5" r="2.5"/><circle cx="16" cy="16.5" r="2.5"/><path d="M10.5 16.5h3"/></svg>
+    </button>
+  </div>
+  <div class="toolbar">
+    <button type="button" class="icon-btn" id="homeBtn" title="Домой" aria-label="Домой">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>
+    </button>
+    <form class="omni" id="barForm" role="search" autocomplete="off">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="barInput" type="text" placeholder="Поиск или адрес сайта" aria-label="Поисковая строка" enterkeyhint="search">
+      <select id="barEngine" class="engine" aria-label="Поисковая система"></select>
+      <button type="submit" class="btn-go">Найти</button>
+    </form>
+    <div class="tool-actions">
+      <button type="button" class="pill slim" id="histBtn" aria-expanded="false" aria-label="История поиска">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+        <span class="label">История</span>
+      </button>
+      <button type="button" class="pill slim" id="aiBtn" aria-expanded="false" aria-label="ИИ-помощник (Premium)">
+        <svg id="aiLock" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <svg id="aiSpark" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" hidden><path d="M12 3l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2z"/></svg>
+        <span class="label">ИИ</span>
+      </button>
+      <button type="button" class="pill premium" id="premBtn" aria-label="Premium">
+        <span aria-hidden="true">★</span><span class="label">Premium</span><span class="state" aria-hidden="true">✓</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="view" id="view">
+  <section class="home" id="home">
+    <h1 class="wordmark">OSAGR</h1>
+    <p class="tagline">Поиск, инкогнито и ИИ в одном окне</p>
+    <form class="omni big" id="homeForm" role="search" autocomplete="off">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="homeInput" type="text" placeholder="Что ищем?" aria-label="Поисковая строка" enterkeyhint="search">
+      <select id="homeEngine" class="engine" aria-label="Поисковая система"></select>
+      <button type="submit" class="btn-go">Найти</button>
+    </form>
+    <div class="incog-note" id="incogNote" hidden>
+      <strong>Вы в режиме инкогнито</strong>
+      <p>Запросы из этой вкладки не попадают в историю. Закройте вкладку, и следов в OSAGR не останется. Сайты и провайдер всё равно видят ваши действия.</p>
+    </div>
+    <div class="block" id="recentBlock" hidden>
+      <p class="row-label">Недавние запросы</p>
+      <div class="chips" id="recentChips"></div>
+    </div>
+    <div class="block">
+      <p class="row-label">Попробуйте</p>
+      <div class="chips" id="tryChips"></div>
+    </div>
+  </section>
+
+  <section class="results" id="results" hidden>
+    <p class="eyebrow" id="resKind">Результаты поиска</p>
+    <h2 id="resTitle"></h2>
+    <p class="lead">Поисковые системы нельзя встроить в страницу, поэтому OSAGR открывает выдачу в новой вкладке вашего браузера.</p>
+    <a class="primary-link" id="resPrimary" target="_blank" rel="noopener noreferrer"></a>
+    <p class="hint" id="resNote" hidden>Вкладка в режиме инкогнито: этот запрос не сохранён в истории.</p>
+    <h3 id="gridTitle">Другие поисковые системы</h3>
+    <div class="engine-grid" id="engineGrid"></div>
+    <h3>Искать в других местах</h3>
+    <div class="engine-grid" id="extraGrid"></div>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<aside class="drawer" id="histPanel" hidden aria-label="История поиска">
+  <div class="drawer-head">
+    <h2>История</h2>
+    <button type="button" class="icon-btn close" data-close aria-label="Закрыть историю">×</button>
+  </div>
+  <input class="field" id="histFilter" type="search" placeholder="Найти в истории" aria-label="Найти в истории" autocomplete="off">
+  <ul class="hist-list" id="histList"></ul>
+  <div class="drawer-foot" id="histFoot"></div>
+</aside>
+
+<aside class="drawer" id="aiPanel" hidden aria-label="OSAGR AI">
+  <div class="drawer-head">
+    <h2>OSAGR AI <span class="badge">PREMIUM</span></h2>
+    <button type="button" class="icon-btn close" data-close aria-label="Закрыть помощника">×</button>
+  </div>
+  <div class="log" id="aiLog" role="log" aria-live="polite"></div>
+  <div class="qlist" id="aiList" hidden></div>
+  <div class="chips ai-chips" id="aiChips"></div>
+  <form class="ai-form" id="aiForm" autocomplete="off">
+    <input class="field" id="aiInput" type="text" placeholder="Задайте вопрос" aria-label="Вопрос помощнику" enterkeyhint="send">
+    <button type="submit" class="btn-go">Спросить</button>
+  </form>
+  <button type="button" class="btn link" id="aiListBtn">Список вопросов (100)</button>
+</aside>
+
+<div class="modal" id="premModal" hidden role="dialog" aria-modal="true" aria-labelledby="premTitle">
+  <div class="modal-card">
+    <h2 id="premTitle"><span aria-hidden="true">★</span> Premium</h2>
+    <p id="premText">Введите промокод, и откроется OSAGR AI — простой помощник, который отвечает на 100 вопросов.</p>
+    <form id="premForm" autocomplete="off">
+      <label for="promo">Промокод</label>
+      <input class="field" id="promo" type="text" placeholder="Введите промокод" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p class="err" id="premErr" role="alert" hidden></p>
+      <div class="row">
+        <button type="submit" class="btn primary">Активировать</button>
+        <button type="button" class="btn" data-close>Отмена</button>
+      </div>
+    </form>
+    <div id="premActive" hidden>
+      <p>Premium активен. Помощник OSAGR AI доступен в панели «ИИ».</p>
+      <div class="row" style="margin-top:12px">
+        <button type="button" class="btn primary" id="premOpenAI">Открыть ИИ</button>
+        <button type="button" class="btn danger" id="premOff">Отключить Premium</button>
+        <button type="button" class="btn" data-close>Закрыть</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+/*AI-START*/
+const CATS = ['OSAGR и ИИ', 'Общение и время', 'Космос и наука', 'География', 'История', 'Технологии', 'Здоровье и быт', 'Математика', 'Природа', 'Культура и разное'];
+const KB = [];
+function E(c, q, keys, a) {
+  KB.push({ c: c, q: q, a: a, gc: keys.map(function (g) { return g.split('|').map(function (alt) { return alt.slice(-1) === '$' ? { x: 1, s: alt.slice(0, -1) } : { x: 0, s: alt }; }); }) });
+}
+const clock = function () { return new Date(); };
+
+// 0. OSAGR и ИИ
+E(0, 'Как тебя зовут?', ['зовут|имя$|называ'], 'Меня зовут OSAGR AI. Я помощник браузера OSAGR.');
+E(0, 'Что такое OSAGR?', ['osagr|осагр', 'что$|такое|значит|расскаж'], 'OSAGR — неоновый браузер: поиск в нескольких системах, вкладки, история запросов, режим инкогнито и Premium с ИИ-помощником.');
+E(0, 'Что ты умеешь?', ['умеешь|умеет|можешь|функци|возможност'], 'Я отвечаю на 100 вопросов: про OSAGR, космос и науку, географию, историю, технологии, математику, природу и многое другое. Ещё я считаю примеры вроде 25*4. Список вопросов открывается кнопкой ниже.');
+E(0, 'Как ты работаешь?', ['работаеш|устроен|принцип|алгоритм'], 'Я простая программа без нейросети. Ваш вопрос сравнивается с ключевыми словами из базы на 100 вопросов, и я показываю подходящий ответ. Всё происходит прямо на этой странице.');
+E(0, 'Ты ищешь в интернете?', ['интернет|онлайн|сети$', 'ищ|искать|поиск|поищ'], 'Нет, сам я в сеть не хожу. Поиск делает браузер: введите запрос в строку, и OSAGR откроет выдачу выбранной поисковой системы в новой вкладке.');
+E(0, 'Что такое режим инкогнито?', ['инкогнито'], 'В инкогнито-вкладке OSAGR не записывает запросы в историю, а после закрытия вкладки о ней ничего не остаётся. Но сайты и интернет-провайдер по-прежнему могут видеть ваши действия.');
+E(0, 'Как очистить историю?', ['очист|удал|стер|сброс|чист', 'истори'], 'Откройте «История» и нажмите «Очистить историю», затем подтвердите. Отдельный запрос убирается крестиком рядом с ним.');
+E(0, 'Что даёт Premium?', ['premium|премиум'], 'Premium открывает меня, помощника OSAGR AI. Вы уже со мной разговариваете, значит Premium у вас включён.');
+E(0, 'Кто тебя создал?', ['создал|сделал|разработ|автор|написал', 'тебя|osagr|осагр|браузер'], 'Меня собрал Claude, ИИ-ассистент от Anthropic, по описанию владельца этой страницы.');
+E(0, 'Сколько тебе лет?', ['лет$|возраст|родил', 'тебе|тебя'], 'Возраста у меня нет: я запускаюсь заново каждый раз, когда открывается страница.');
+
+// 1. Общение и время
+E(1, 'Привет!', ['привет|здравств|добр|хай$|hello|hi$|салют'], 'Привет! Я OSAGR AI. Задайте вопрос или откройте список из 100 вопросов.');
+E(1, 'Как дела?', ['дела$|делишк|настроен'], 'Всё в порядке, работаю. А у вас как?');
+E(1, 'Спасибо!', ['спасиб|благодар'], 'Пожалуйста! Спрашивайте ещё.');
+E(1, 'До свидания!', ['пока$|свидани|прощай|встреч|досвидан'], 'До встречи! Заходите ещё.');
+E(1, 'Который час?', ['час$|врем'], function () { return 'Сейчас ' + clock().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + ' по времени вашего устройства.'; });
+E(1, 'Какое сегодня число?', ['числ|дат', 'сегодн|сейчас|текущ'], function () { var d = clock(); return 'Сегодня ' + d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + ' ' + d.getFullYear() + ' года.'; });
+E(1, 'Какой сегодня день недели?', ['день$|дня$|дне$', 'недел'], function () { return 'Сегодня ' + clock().toLocaleDateString('ru-RU', { weekday: 'long' }) + '.'; });
+E(1, 'Какой сейчас год?', ['год$|года$|году$', 'сейчас|текущ|этот|нынешн'], function () { return 'Сейчас ' + clock().getFullYear() + ' год.'; });
+E(1, 'Расскажи шутку', ['шутк|анекдот|пошути|рассмеши'], 'Почему программисты путают Хэллоуин и Рождество? Потому что Oct 31 = Dec 25: число 31 в восьмеричной системе равно 25 в десятичной.');
+E(1, 'Ты умеешь считать?', ['умеешь|можешь|умеет', 'счита|посчита|калькулятор'], 'Да. Напишите пример цифрами: 25*4, (12+8)/5 или 2^10. Я решу.');
+
+// 2. Космос и наука
+E(2, 'Сколько планет в Солнечной системе?', ['сколько|колич', 'планет'], 'Восемь: Меркурий, Венера, Земля, Марс, Юпитер, Сатурн, Уран и Нептун. Плутон с 2006 года считается карликовой планетой.');
+E(2, 'Какая планета самая большая?', ['планет', 'больш|крупн'], 'Юпитер. Его диаметр примерно в 11 раз больше земного.');
+E(2, 'Что такое чёрная дыра?', ['дыр', 'черн'], 'Область пространства, где гравитация настолько сильна, что из неё не может вырваться даже свет.');
+E(2, 'Как далеко до Луны?', ['лун', 'далеко|расстоян|километр|дистанц'], 'В среднем около 384 400 км. Свет проходит это расстояние чуть больше чем за секунду.');
+E(2, 'Сколько лет Земле?', ['лет$|возраст', 'земл'], 'Около 4,5 миллиарда лет.');
+E(2, 'Что такое гравитация?', ['гравитац|тяготен|притяжен'], 'Притяжение между телами, имеющими массу. На Земле оно придаёт свободно падающим телам ускорение примерно 9,8 м/с².');
+E(2, 'Какая скорость света?', ['скорост', 'света$|свет$|свету'], 'Около 299 792 километров в секунду в вакууме, то есть примерно 300 000 км/с.');
+E(2, 'Из чего состоит вода?', ['вод', 'состо|формул|молекул'], 'Из водорода и кислорода. Формула H₂O: два атома водорода и один атом кислорода.');
+E(2, 'Что такое ДНК?', ['днк$|дезоксирибо'], 'Молекула, в которой записана наследственная информация живых организмов. Она устроена как двойная спираль.');
+E(2, 'Почему небо голубое?', ['неб', 'голуб|син'], 'Атмосфера сильнее рассеивает короткие волны, то есть синий свет, чем длинные. Поэтому днём небо голубое, а на закате свет идёт через более толстый слой воздуха, и небо краснеет.');
+
+// 3. География
+E(3, 'Какая столица Франции?', ['столиц', 'франц'], 'Париж.');
+E(3, 'Какая столица Японии?', ['столиц', 'япон'], 'Токио.');
+E(3, 'Какая столица Германии?', ['столиц', 'герман'], 'Берлин.');
+E(3, 'Какая столица России?', ['столиц', 'росси'], 'Москва.');
+E(3, 'Какая самая длинная река?', ['река|реки|реку|рек$|реке|рекой', 'длинн'], 'Чаще всего называют Нил (около 6650 км) и Амазонку (около 6400 км). Итог зависит от того, где считать исток и устье.');
+E(3, 'Какая самая высокая гора?', ['гора|горы|гору|гор$|горе', 'высок'], 'Эверест (Джомолунгма): 8849 метров над уровнем моря.');
+E(3, 'Сколько на Земле континентов?', ['континент|материк'], 'Семь по самой распространённой схеме: Азия, Африка, Северная Америка, Южная Америка, Антарктида, Европа и Австралия. Есть и другие подходы: Европу и Азию иногда считают одним материком, Евразией.');
+E(3, 'Какой самый большой океан?', ['океан', 'больш|крупн'], 'Тихий. Он занимает около трети поверхности Земли.');
+E(3, 'Какая самая большая страна?', ['стран', 'больш|крупн|площад'], 'Россия: около 17,1 миллиона квадратных километров.');
+E(3, 'Где находится Эйфелева башня?', ['эйфел'], 'В Париже, на Марсовом поле. Высота башни около 330 метров вместе с антенной.');
+
+// 4. История
+E(4, 'Когда началась Вторая мировая война?', ['втор', 'миров', 'начал|нач$|старт'], '1 сентября 1939 года, с нападения Германии на Польшу.');
+E(4, 'Когда закончилась Вторая мировая война?', ['втор', 'миров', 'законч|конец|завершил|кончил|окончан'], 'В Европе 8–9 мая 1945 года, а окончательно 2 сентября 1945 года, когда Япония подписала капитуляцию.');
+E(4, 'Когда началась Первая мировая война?', ['перв', 'миров', 'начал|нач$|старт'], '28 июля 1914 года, когда Австро-Венгрия объявила войну Сербии.');
+E(4, 'Кто первым полетел в космос?', ['космос|космон', 'перв'], 'Юрий Гагарин, 12 апреля 1961 года на корабле «Восток-1».');
+E(4, 'Когда человек высадился на Луну?', ['лун', 'высад|ступил|побыв'], '20 июля 1969 года (по времени США) в миссии «Аполлон-11». Первым на поверхность ступил Нил Армстронг.');
+E(4, 'Кто открыл Америку?', ['америк', 'открыл|открыт|открыва'], 'В 1492 году к островам Карибского моря приплыл Христофор Колумб. До него на континентах жили коренные народы, а викинги добирались до Северной Америки около 1000 года.');
+E(4, 'Когда построили Великую Китайскую стену?', ['китайск', 'стен'], 'Её строили разные династии на протяжении столетий. Самые ранние участки относятся к VII–III векам до нашей эры, а большая часть сохранившихся стен построена при династии Мин в XIV–XVII веках.');
+E(4, 'Кто построил пирамиды в Гизе?', ['пирамид'], 'Древние египтяне при фараонах Четвёртой династии, около 2600–2500 годов до нашей эры. Самая большая из них — пирамида Хеопса.');
+E(4, 'Когда распался СССР?', ['ссср', 'распал|распад|развал|конец|прекрат|закончил'], '26 декабря 1991 года Совет Республик Верховного Совета СССР признал прекращение существования Союза. Днём раньше, 25 декабря, в отставку ушёл Михаил Горбачёв.');
+E(4, 'Когда появился интернет?', ['интернет', 'изобрел|изобрест|появил|создан|придума|истори|возник'], 'Одной даты у интернета нет. Его предшественник ARPANET заработал в 1969 году, а Всемирную паутину предложил Тим Бернерс-Ли в 1989 году. Первый сайт появился в 1991 году.');
+
+// 5. Технологии
+E(5, 'Что такое HTML?', ['html'], 'Язык разметки веб-страниц. Он задаёт структуру: заголовки, абзацы, ссылки, формы. Эта страница тоже написана на HTML.');
+E(5, 'Что такое браузер?', ['браузер', 'что$|такое|значит'], 'Программа для просмотра сайтов: она загружает страницы из сети и показывает их. OSAGR — браузер-прототип: он ведёт историю запросов и открывает поисковые системы.');
+E(5, 'Что такое Wi-Fi?', ['wifi|вайфай|вай$'], 'Беспроводная связь, которая подключает устройства к локальной сети и интернету по радио, обычно на частотах 2,4 и 5 ГГц, а в новых стандартах ещё и 6 ГГц.');
+E(5, 'Что такое IP-адрес?', ['ip$|айпи', 'адрес'], 'Номер устройства в сети. В домашней сети он может выглядеть как 192.168.0.1. Адрес IPv4 состоит из четырёх чисел от 0 до 255.');
+E(5, 'Как придумать надёжный пароль?', ['парол', 'надежн|сложн|безопасн|придума|создат'], 'Сделайте его длинным: от 12–16 символов или фраза из нескольких случайных слов. Для каждого сайта свой, без дат рождения и имён. Храните пароли в менеджере паролей и включите двухфакторную защиту.');
+E(5, 'Что такое облачное хранилище?', ['облак|облачн'], 'Серверы в интернете, где хранятся ваши файлы и работают программы. Доступ к ним есть с любого устройства при наличии сети.');
+E(5, 'Что такое Python?', ['python|питон'], 'Популярный язык программирования с простым синтаксисом. На нём пишут сайты, анализируют данные и создают системы искусственного интеллекта.');
+E(5, 'Что такое JavaScript?', ['javascript|джаваскрипт|js$'], 'Язык программирования браузеров. Он оживляет страницы: вкладки, история и я в OSAGR работаем на JavaScript.');
+E(5, 'Что такое cookies?', ['cookie|куки|кукис'], 'Небольшие файлы, которые сайты сохраняют в браузере: вход в аккаунт, язык, корзина покупок. Их же используют для отслеживания, поэтому их полезно периодически чистить.');
+E(5, 'Что такое VPN?', ['vpn|впн'], 'Сервис, который шифрует трафик и направляет его через другой сервер. Он скрывает ваш адрес от сайтов, но не делает вас полностью анонимным.');
+
+// 6. Здоровье и быт
+E(6, 'Сколько воды нужно пить в день?', ['вод', 'пить|выпива|норм'], 'Единой нормы нет: обычно советуют около 1,5–2 литров жидкости в день, но многое зависит от веса, жары и нагрузки. При болезнях почек или сердца лучше уточнить у врача.');
+E(6, 'Сколько нужно спать?', ['спать|сон$|сна$|сну$', 'сколько|нужн|норм'], 'Взрослым обычно хватает 7–9 часов в сутки. Подросткам нужно больше, пожилым чуть меньше. Если днём клонит в сон, организму, скорее всего, не хватает отдыха.');
+E(6, 'Как быстро уснуть?', ['засну|засып|уснуть|усну'], 'Ложитесь в одно время, проветрите комнату, уберите экран за час до сна и не пейте кофе после обеда. Помогает ровное медленное дыхание. Если бессонница тянется неделями, обратитесь к врачу.');
+E(6, 'Как сделать скриншот?', ['скриншот|скрин$|снимок'], 'Windows: Win + Shift + S. Mac: Cmd + Shift + 4. Android: кнопка питания и уменьшения громкости одновременно. iPhone: боковая кнопка и увеличение громкости.');
+E(6, 'Как сохранить заряд телефона?', ['заряд|батаре|аккумулятор|разряжа'], 'Снизьте яркость, включите режим энергосбережения, закройте лишние приложения и не оставляйте телефон на жаре. Аккумулятору комфортнее держаться в диапазоне от 20 до 80 процентов.');
+E(6, 'Как выучить иностранный язык?', ['язык|англий|француз|немецк|испанск', 'выуч|учить|изуч|учи$'], 'Занимайтесь понемногу каждый день, а не раз в неделю по пять часов. Слушайте и повторяйте вслух, читайте то, что вам интересно, и начинайте говорить с живым человеком как можно раньше.');
+E(6, 'Как повысить концентрацию?', ['концентрац|сосредоточ|внимани|отвлека'], 'Уберите телефон, работайте блоками по 25–40 минут с короткими перерывами, берите одну задачу за раз и высыпайтесь.');
+E(6, 'Как научиться печатать вслепую?', ['печата|набира|слепую|вслепую'], 'Поставьте пальцы на ряды ФЫВА и ОЛДЖ, не смотрите на клавиши и тренируйтесь по 10–15 минут ежедневно. Сначала добивайтесь точности, скорость придёт позже.');
+E(6, 'Что делать при головной боли?', ['голов', 'бол'], 'Выпейте воды, отдохните в тишине и проветрите комнату. Если боль внезапная и очень сильная, сопровождается температурой, нарушением речи или зрения, срочно вызывайте скорую помощь: в России 103 или 112.');
+E(6, 'Как вызвать скорую помощь?', ['скор', 'помощ|вызва|вызов'], 'В России звоните 103 или 112, в странах Европейского союза — 112. Назовите адрес, что случилось и своё имя, и оставайтесь на линии.');
+
+// 7. Математика
+E(7, 'Чему равно число пи?', ['пи$|pi$'], 'Примерно 3,14159265. Это отношение длины окружности к её диаметру, а десятичная дробь у числа бесконечная.');
+E(7, 'Что такое простое число?', ['прост', 'числ'], 'Число больше единицы, которое делится только на 1 и на само себя: 2, 3, 5, 7, 11, 13…');
+E(7, 'Как посчитать процент от числа?', ['процент'], 'Чтобы найти 15 % от числа, умножьте число на 0,15: разделите на 100 и умножьте на 15. Например, 15 % от 200 — это 30.');
+E(7, 'Сколько градусов в сумме углов треугольника?', ['градус|углов|угол|углы', 'треугольник'], '180°. Так для любого плоского треугольника.');
+E(7, 'Как найти площадь круга?', ['площад', 'круг'], 'S = π · r², где r — радиус. Для радиуса 3 получится примерно 28,27.');
+E(7, 'Как найти площадь прямоугольника?', ['площад', 'прямоугольн'], 'Умножьте длину на ширину. Для сторон 5 и 3 площадь равна 15.');
+E(7, 'Что такое теорема Пифагора?', ['пифагор'], 'В прямоугольном треугольнике квадрат гипотенузы равен сумме квадратов катетов: a² + b² = c². Например, при катетах 3 и 4 гипотенуза равна 5.');
+E(7, 'Сколько секунд в сутках?', ['секунд', 'сутк|день$|дне$|дня$'], '86 400: 24 часа × 60 минут × 60 секунд.');
+E(7, 'Сколько дней в году?', ['дней|дня$|суток', 'год$|году$|годе$|високос'], '365, а в високосном году 366. Високосный год наступает раз в четыре года, но годы-столетия считаются високосными, только если делятся на 400.');
+E(7, 'Что такое двоичная система?', ['двоичн|бинарн'], 'Система счисления с двумя цифрами: 0 и 1. Компьютеры работают именно с ней. Число 5 в двоичной записи выглядит как 101.');
+
+// 8. Природа
+E(8, 'Какое самое быстрое животное?', ['быстр', 'животн'], 'На суше — гепард: на коротких рывках до 100–120 км/ч. В воздухе рекордсмен — сапсан: в пикировании он развивает больше 300 км/ч.');
+E(8, 'Какое самое большое животное?', ['больш|крупн', 'животн'], 'Синий кит: длина до 30 метров и масса около 150 тонн.');
+E(8, 'Сколько живёт черепаха?', ['черепах', 'живет|жизн|лет$|живут'], 'Зависит от вида: многие живут 50–80 лет, а гигантские черепахи нередко доживают до 100 лет и больше.');
+E(8, 'Сколько ног у паука?', ['паук', 'ног$|ноги$|лап'], 'Восемь. Пауки — не насекомые: у насекомых шесть ног.');
+E(8, 'Почему птицы летают?', ['птиц', 'лета|полет'], 'У птиц лёгкие полые кости, мощные грудные мышцы и крылья особой формы: воздух давит на крыло снизу сильнее, чем сверху, и создаёт подъёмную силу. Не летают, например, страусы и пингвины.');
+E(8, 'Какое дерево самое высокое?', ['дерев', 'высок'], 'Секвойя вечнозелёная. Рекордсмен по имени Гиперион достигает около 115 метров.');
+E(8, 'Сколько зубов у взрослого человека?', ['зуб', 'сколько'], '32, включая четыре зуба мудрости. У детей молочных зубов 20.');
+E(8, 'Сколько костей в теле человека?', ['кост$|кости$|костей|костях|скелет', 'сколько|человек|тел'], '206 у взрослого. У новорождённого их около 300: часть костей позже срастается.');
+E(8, 'Почему растения зелёные?', ['растен', 'зелен'], 'В листьях много хлорофилла: он поглощает красный и синий свет, а зелёный отражает, поэтому мы видим листья зелёными.');
+E(8, 'Какое самое холодное место на Земле?', ['холодн', 'место|земл|температур|планет'], 'Антарктида. На станции «Восток» в 1983 году зафиксировали −89,2 °C — самую низкую температуру, измеренную у поверхности Земли.');
+
+// 9. Культура и разное
+E(9, 'Сколько букв в русском алфавите?', ['букв', 'русск'], '33 буквы.');
+E(9, 'Сколько букв в английском алфавите?', ['букв', 'англий|латинск'], '26 букв.');
+E(9, 'Сколько цветов у радуги?', ['радуг'], 'Семь: красный, оранжевый, жёлтый, зелёный, голубой, синий и фиолетовый.');
+E(9, 'Сколько игроков в футбольной команде?', ['футбол', 'игрок|состав|человек|команд'], 'На поле у каждой команды по 11 игроков, включая вратаря.');
+E(9, 'Сколько длится футбольный матч?', ['футбол', 'длит|минут|врем'], 'Два тайма по 45 минут плюс добавленное время. В плей-офф при ничьей назначают ещё два тайма по 15 минут, а затем при необходимости пенальти.');
+E(9, 'Сколько клеток на шахматной доске?', ['шахмат', 'клет|поле|поля|доск'], '64: восемь на восемь, светлые и тёмные клетки чередуются.');
+E(9, 'Кто написал «Войну и мир»?', ['войн', 'мир$|миру$|мира$', 'написал|автор|создал|написа'], 'Лев Толстой. Роман выходил в 1865–1869 годах.');
+E(9, 'Кто написал «Евгения Онегина»?', ['онегин'], 'Александр Пушкин. Роман в стихах создавался с 1823 по 1831 год.');
+E(9, 'Кто изобрёл лампочку?', ['лампочк|лампу|лампа|лампы|накалива'], 'Единого изобретателя нет. Практичную лампу накаливания в 1879 году довёл до промышленного уровня Томас Эдисон, а до него над ней работали Джозеф Суон, Александр Лодыгин и другие.');
+E(9, 'Сколько стран в мире?', ['стран', 'сколько|мире|мир$'], '193 государства — члены ООН, и ещё два имеют статус наблюдателя: Ватикан и Палестина. Единого списка нет, потому что признание некоторых государств оспаривается.');
+
+function norm(s) {
+  return String(s).toLowerCase().replace(/ё/g, 'е').replace(/wi[\s-]?fi/g, 'wifi').replace(/[^a-zа-я0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function groupHit(g, tokens) {
+  return g.some(function (alt) {
+    return tokens.some(function (tk) { return alt.x ? tk === alt.s : tk.indexOf(alt.s) === 0; });
+  });
+}
+function evalExpr(str) {
+  var t = str.replace(/\s+/g, ''), i = 0;
+  function prim() {
+    if (t[i] === '(') { i++; var v = add(); if (t[i] !== ')') throw 0; i++; return v; }
+    if (t[i] === '-') { i++; return -pow(); }
+    if (t[i] === '+') { i++; return pow(); }
+    var m = /^(\d+\.?\d*|\.\d+)/.exec(t.slice(i));
+    if (!m) throw 0;
+    i += m[0].length;
+    return parseFloat(m[0]);
+  }
+  function pow() { var b = prim(); if (t[i] === '^') { i++; return Math.pow(b, pow()); } return b; }
+  function mul() {
+    var v = pow();
+    while (t[i] === '*' || t[i] === '/') {
+      var o = t[i++], r = pow();
+      if (o === '/' && r === 0) throw 'div0';
+      v = o === '*' ? v * r : v / r;
+    }
+    return v;
+  }
+  function add() {
+    var v = mul();
+    while (t[i] === '+' || t[i] === '-') { var o = t[i++], r = mul(); v = o === '+' ? v + r : v - r; }
+    return v;
+  }
+  var res = add();
+  if (i !== t.length) throw 0;
+  return res;
+}
+function calc(q) {
+  var s = String(q).toLowerCase().replace(/,/g, '.').replace(/(\d)\s*[x×х]\s*(?=[\d(])/g, '$1*').replace(/÷/g, '/');
+  var runs = s.match(/[\d.+\-*\/^()\s]{3,}/g);
+  if (!runs) return null;
+  var best = null;
+  runs.forEach(function (r) {
+    r = r.trim();
+    if (/\d/.test(r) && /[+\-*\/^]/.test(r.replace(/^[-+]/, '')) && (!best || r.length > best.length)) best = r;
+  });
+  if (!best) return null;
+  try {
+    var v = evalExpr(best);
+    if (!isFinite(v)) return 'Получилось слишком большое число.';
+    var shown = Number.isInteger(v) ? v.toLocaleString('ru-RU') : (+v.toFixed(10)).toLocaleString('ru-RU', { maximumFractionDigits: 10 });
+    return best.replace(/\s+/g, ' ').replace(/\./g, ',') + ' = ' + shown;
+  } catch (e) {
+    if (e === 'div0') return 'На ноль делить нельзя.';
+    return null;
+  }
+}
+function ask(q) {
+  var n = norm(q);
+  if (!n) return null;
+  var c = calc(q);
+  if (c) return { text: c };
+  var tokens = n.split(' '), best = null;
+  KB.forEach(function (e) {
+    if (e.gc.every(function (g) { return groupHit(g, tokens); }) && (!best || e.gc.length > best.gc.length)) best = e;
+  });
+  if (best) return { entry: best, text: typeof best.a === 'function' ? best.a() : best.a };
+  var sug = KB.map(function (e) { return { e: e, h: e.gc.filter(function (g) { return groupHit(g, tokens); }).length }; })
+    .filter(function (o) { return o.e.gc.length > 1 && o.h > 0 && o.h / o.e.gc.length >= 0.5; })
+    .sort(function (a, b) { return b.h - a.h; })
+    .slice(0, 2).map(function (o) { return o.e.q; });
+  return { text: null, suggest: sug };
+}
+/*AI-END*/
+
+(function () {
+  'use strict';
+  var PROMO_HASH = 3654035366582408;
+  function cyrb53(str, seed) {
+    seed = seed || 0;
+    var h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+    for (var i = 0, ch; i < str.length; i++) {
+      ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+    h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+    h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+  }
+
+  var $ = function (s) { return document.querySelector(s); };
+  function h(tag, attrs) {
+    var e = document.createElement(tag);
+    for (var k in (attrs || {})) {
+      var v = attrs[k];
+      if (k === 'class') e.className = v;
+      else if (k === 'text') e.textContent = v;
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+      else if (v === true) e.setAttribute(k, '');
+      else if (v !== false && v != null) e.setAttribute(k, v);
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (Array.isArray(c)) c.forEach(function (x) { if (x != null) e.append(x); });
+      else if (c != null) e.append(c);
+    }
+    return e;
+  }
+
+  /* ---- storage (per viewer; falls back to memory) ---- */
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  var ENGINES = [
+    { id: 'google', name: 'Google', url: 'https://www.google.com/search?q=' },
+    { id: 'yandex', name: 'Яндекс', url: 'https://yandex.ru/search/?text=' },
+    { id: 'ddg', name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
+    { id: 'bing', name: 'Bing', url: 'https://www.bing.com/search?q=' }
+  ];
+  var EXTRAS = [
+    { name: 'Википедия', url: 'https://ru.wikipedia.org/w/index.php?search=' },
+    { name: 'YouTube', url: 'https://www.youtube.com/results?search_query=' },
+    { name: 'Google Карты', url: 'https://www.google.com/maps/search/' }
+  ];
+  var TRY = ['курс валют', 'как выучить английский', 'новости науки', 'фильмы на вечер', 'osagr.com'];
+
+  var history = store.get('osagr.history', []);
+  if (!Array.isArray(history)) history = [];
+  history = history.filter(function (x) { return x && typeof x.q === 'string'; }).slice(0, 100);
+  var engine = store.get('osagr.engine', 'google');
+  if (!ENGINES.some(function (e) { return e.id === engine; })) engine = 'google';
+  var premium = store.get('osagr.premium', false) === true;
+
+  var tabs = [], activeId = null, nextId = 1;
+  var cur = function () { return tabs.filter(function (t) { return t.id === activeId; })[0]; };
+  var engineById = function (id) { return ENGINES.filter(function (e) { return e.id === id; })[0]; };
+
+  /* ---- toast ---- */
+  var toastT;
+  function toast(msg) {
+    var el = $('#toast');
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { el.hidden = true; }, 2600);
+  }
+
+  /* ---- tabs ---- */
+  var MASK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18"/><path d="M6 11l1.6-5.2a1 1 0 0 1 1-.8h6.8a1 1 0 0 1 1 .8L18 11"/><circle cx="8" cy="16.5" r="2.5"/><circle cx="16" cy="16.5" r="2.5"/><path d="M10.5 16.5h3"/></svg>';
+  function tabTitle(t) {
+    if (t.view === 'home') return t.incognito ? 'Инкогнито' : 'Новая вкладка';
+    return t.q;
+  }
+  function renderTabs() {
+    var box = $('#tabs');
+    box.textContent = '';
+    tabs.forEach(function (t) {
+      var main = h('button', { type: 'button', class: 'tab-main', role: 'tab', 'aria-selected': String(t.id === activeId), title: tabTitle(t), onclick: function () { activate(t.id); } });
+      if (t.incognito) { var ic = document.createElement('span'); ic.innerHTML = MASK; ic.style.display = 'inline-flex'; main.append(ic); }
+      main.append(h('span', { class: 'tab-title', text: tabTitle(t) }));
+      var x = h('button', { type: 'button', class: 'tab-x', 'aria-label': 'Закрыть вкладку', onclick: function (e) { e.stopPropagation(); closeTab(t.id); } }, '×');
+      box.append(h('div', { class: 'tab' + (t.id === activeId ? ' active' : '') + (t.incognito ? ' incog' : ''), role: 'presentation' }, main, x));
+    });
+    var active = box.querySelector('.tab.active');
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function newTab(incog) {
+    if (tabs.length >= 8) { toast('Можно открыть не больше 8 вкладок'); return; }
+    var t = { id: nextId++, incognito: !!incog, view: 'home', q: '', kind: 'search' };
+    tabs.push(t);
+    activate(t.id);
+    if (incog) toast('Открыта вкладка инкогнито: история не сохраняется');
+  }
+  function closeTab(id) {
+    var i = tabs.findIndex(function (t) { return t.id === id; });
+    if (i < 0) return;
+    tabs.splice(i, 1);
+    if (!tabs.length) { newTab(false); return; }
+    if (activeId === id) activate(tabs[Math.min(i, tabs.length - 1)].id);
+    else renderTabs();
+  }
+  function activate(id) { activeId = id; render(); }
+
+  /* ---- engines ---- */
+  function fillEngineSelect(sel) {
+    sel.textContent = '';
+    ENGINES.forEach(function (e) { sel.append(h('option', { value: e.id, text: e.name })); });
+    sel.value = engine;
+  }
+  function setEngine(id) {
+    engine = id; store.set('osagr.engine', id);
+    $('#barEngine').value = id; $('#homeEngine').value = id;
+    var t = cur();
+    if (t && t.view === 'results') renderResults();
+  }
+
+  /* ---- views ---- */
+  function render() {
+    var t = cur();
+    document.body.classList.toggle('incog', t.incognito);
+    document.body.dataset.view = t.view;
+    $('#home').hidden = t.view !== 'home';
+    $('#results').hidden = t.view !== 'results';
+    $('#barForm').hidden = t.view === 'home';
+    renderTabs();
+    if (t.view === 'home') renderHome(); else renderResults();
+    $('#barInput').value = t.view === 'results' ? t.q : '';
+    $('#view').scrollTop = 0;
+  }
+  function renderHome() {
+    var t = cur();
+    $('#incogNote').hidden = !t.incognito;
+    var recent = t.incognito ? [] : history.slice(0, 5);
+    $('#recentBlock').hidden = !recent.length;
+    var box = $('#recentChips'); box.textContent = '';
+    recent.forEach(function (x) { box.append(h('button', { type: 'button', class: 'chip', text: x.q, onclick: function () { doSearch(x.q); } })); });
+    $('#homeInput').value = '';
+  }
+  function looksLikeUrl(s) {
+    return /^https?:\/\/\S+$/i.test(s) || /^[^\s\/]+\.[a-zа-я]{2,}(\/\S*)?$/i.test(s);
+  }
+  function siteHref(q) { return /^https?:\/\//i.test(q) ? q : 'https://' + q; }
+  var ARROW = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>';
+  function renderResults() {
+    var t = cur(), q = t.q, isSite = t.kind === 'site';
+    $('#resKind').textContent = (isSite ? 'Адрес сайта' : 'Результаты поиска') + (t.incognito ? ' · инкогнито' : '');
+    $('#resTitle').textContent = q;
+    $('#resNote').hidden = !t.incognito;
+    var p = $('#resPrimary'), label;
+    if (isSite) {
+      var href = siteHref(q), host = q;
+      try { host = new URL(href).host; } catch (e) {}
+      p.href = href; label = 'Открыть ' + host;
+      $('#gridTitle').textContent = 'Или поискать это в поисковых системах';
+    } else {
+      var eng = engineById(engine);
+      p.href = eng.url + encodeURIComponent(q); label = 'Открыть в ' + eng.name;
+      $('#gridTitle').textContent = 'Другие поисковые системы';
+    }
+    p.textContent = '';
+    p.append(h('span', { text: label }));
+    var ar = document.createElement('span'); ar.innerHTML = ARROW; ar.style.display = 'inline-flex'; p.append(ar);
+
+    var grid = $('#engineGrid'); grid.textContent = '';
+    ENGINES.filter(function (e) { return isSite || e.id !== engine; }).forEach(function (e) {
+      grid.append(h('a', { class: 'engine-card', href: e.url + encodeURIComponent(q), target: '_blank', rel: 'noopener noreferrer' }, h('strong', { text: e.name }), h('small', { text: 'Искать «' + q + '»' })));
+    });
+    var ex = $('#extraGrid'); ex.textContent = '';
+    EXTRAS.forEach(function (e) {
+      ex.append(h('a', { class: 'engine-card', href: e.url + encodeURIComponent(q), target: '_blank', rel: 'noopener noreferrer' }, h('strong', { text: e.name }), h('small', { text: 'Искать «' + q + '»' })));
+    });
+  }
+
+  /* ---- search + history ---- */
+  function addHistory(q, isUrl) {
+    history = history.filter(function (x) { return x.q.toLowerCase() !== q.toLowerCase(); });
+    history.unshift({ q: q, t: Date.now(), u: isUrl ? 1 : 0 });
+    if (history.length > 100) history.length = 100;
+    store.set('osagr.history', history);
+    if (openName === 'hist') renderHistory();
+  }
+  function doSearch(raw) {
+    var q = String(raw || '').trim();
+    if (!q) return false;
+    var t = cur(), isUrl = looksLikeUrl(q);
+    t.view = 'results'; t.q = q; t.kind = isUrl ? 'site' : 'search';
+    if (!t.incognito) addHistory(q, isUrl);
+    render();
+    requestAnimationFrame(function () { $('#resPrimary').focus({ preventScroll: true }); });
+    return true;
+  }
+  function bindSearch(form, input) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!doSearch(input.value)) { form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake'); input.focus(); }
+    });
+    form.addEventListener('animationend', function () { form.classList.remove('shake'); });
+  }
+
+  var fmtTime = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  var fmtDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
+  function when(ts) {
+    var d = new Date(ts), now = new Date();
+    return d.toDateString() === now.toDateString() ? 'сегодня, ' + fmtTime.format(d) : fmtDate.format(d) + ', ' + fmtTime.format(d);
+  }
+  var clearArm = false;
+  function renderHistory() {
+    var f = $('#histFilter').value.trim().toLowerCase();
+    var list = $('#histList'); list.textContent = '';
+    var items = history.filter(function (x) { return x.q.toLowerCase().indexOf(f) !== -1; });
+    if (!items.length) {
+      list.append(h('li', { class: 'empty', text: history.length ? 'Ничего не нашлось.' : 'История пуста. Запросы из обычных вкладок появятся здесь, а в инкогнито ничего не сохраняется.' }));
+    }
+    items.forEach(function (x) {
+      list.append(h('li', { class: 'hist-item' },
+        h('button', { type: 'button', class: 'hist-open', onclick: function () { closePanels(true); doSearch(x.q); } },
+          h('span', { class: 'hist-q', text: x.q }), h('span', { class: 'hist-t', text: when(x.t) })),
+        h('button', { type: 'button', class: 'hist-del', 'aria-label': 'Удалить запрос «' + x.q + '» из истории', onclick: function () {
+          history = history.filter(function (y) { return y !== x; });
+          store.set('osagr.history', history); renderHistory();
+          if (cur().view === 'home') renderHome();
+        } }, '×')));
+    });
+    var foot = $('#histFoot'); foot.textContent = '';
+    if (clearArm && history.length) {
+      foot.append(h('p', { class: 'hint', text: 'Удалить все записи (' + history.length + ')? Это нельзя отменить.' }),
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn danger', text: 'Да, очистить', onclick: function () {
+            history = []; store.set('osagr.history', history); clearArm = false; renderHistory();
+            if (cur().view === 'home') renderHome();
+            toast('История очищена');
+          } }),
+          h('button', { type: 'button', class: 'btn', text: 'Отмена', onclick: function () { clearArm = false; renderHistory(); } })));
+    } else {
+      foot.append(h('button', { type: 'button', class: 'btn danger', id: 'clearBtn', text: 'Очистить историю', disabled: !history.length, onclick: function () { clearArm = true; renderHistory(); } }));
+    }
+  }
+
+  /* ---- panels + modal ---- */
+  var panels = { hist: $('#histPanel'), ai: $('#aiPanel') };
+  var triggers = { hist: $('#histBtn'), ai: $('#aiBtn') };
+  var openName = null, lastTrigger = null;
+  function hidePanels() {
+    Object.keys(panels).forEach(function (k) { panels[k].hidden = true; triggers[k].setAttribute('aria-expanded', 'false'); });
+    $('#scrim').hidden = true; openName = null;
+  }
+  function closePanels(skipFocus) {
+    hidePanels();
+    if (!skipFocus && lastTrigger) lastTrigger.focus();
+  }
+  function openPanel(name) {
+    closeModal(true);
+    hidePanels();
+    panels[name].hidden = false;
+    triggers[name].setAttribute('aria-expanded', 'true');
+    $('#scrim').hidden = false;
+    openName = name; lastTrigger = triggers[name];
+    if (name === 'hist') { clearArm = false; $('#histFilter').value = ''; renderHistory(); $('#histFilter').focus(); }
+    if (name === 'ai') prepAI();
+  }
+  function togglePanel(name) { if (openName === name) closePanels(); else openPanel(name); }
+
+  var modalTrigger = null;
+  function closeModal(skipFocus) {
+    var m = $('#premModal');
+    if (m.hidden) return;
+    m.hidden = true;
+    if (!skipFocus && modalTrigger) modalTrigger.focus();
+  }
+  function openModal(text) {
+    hidePanels();
+    modalTrigger = $('#premBtn');
+    $('#premErr').hidden = true; $('#promo').value = '';
+    $('#premForm').hidden = premium; $('#premActive').hidden = !premium;
+    $('#premText').textContent = premium ? 'Premium уже включён.' : (text || 'Введите промокод, и откроется OSAGR AI — простой помощник, который отвечает на 100 вопросов.');
+    $('#premModal').hidden = false;
+    (premium ? $('#premOpenAI') : $('#promo')).focus();
+  }
+  function paintPremium() {
+    $('#premBtn').classList.toggle('on', premium);
+    $('#aiLock').hidden = premium; $('#aiSpark').hidden = !premium;
+    $('#aiBtn').setAttribute('aria-label', premium ? 'ИИ-помощник' : 'ИИ-помощник (нужен Premium)');
+  }
+  function setPremium(on) {
+    premium = on; store.set('osagr.premium', on); paintPremium();
+    if (!on && openName === 'ai') closePanels(true);
+  }
+
+  /* ---- AI panel ---- */
+  var aiView = 'chat';
+  function aiSay(text, who, chips) {
+    var m = h('div', { class: 'msg ' + who, text: text });
+    if (chips && chips.length) m.append(h('div', { class: 'chips' }, chips.map(function (q) { return h('button', { type: 'button', class: 'chip', text: q, onclick: function () { aiAsk(q); } }); })));
+    var log = $('#aiLog'); log.append(m); log.scrollTop = log.scrollHeight;
+    return m;
+  }
+  function randomQs(n) {
+    var pool = KB.slice(), out = [];
+    while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].q);
+    return out;
+  }
+  function paintAIChips() {
+    var box = $('#aiChips'); box.textContent = '';
+    randomQs(3).forEach(function (q) { box.append(h('button', { type: 'button', class: 'chip', text: q, onclick: function () { aiAsk(q); } })); });
+  }
+  function aiAsk(q) {
+    q = String(q || '').trim();
+    if (!q) return;
+    showAIView('chat');
+    aiSay(q, 'me');
+    var dots = h('div', { class: 'msg bot' }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')));
+    $('#aiLog').append(dots); $('#aiLog').scrollTop = $('#aiLog').scrollHeight;
+    setTimeout(function () {
+      dots.remove();
+      var r = ask(q);
+      if (r && r.text) aiSay(r.text, 'bot');
+      else aiSay('Этого вопроса нет среди моих 100. Попробуйте перефразировать или откройте список вопросов.' + (r && r.suggest && r.suggest.length ? '\nВозможно, вы имели в виду:' : ''), 'bot', r && r.suggest);
+      paintAIChips();
+    }, 380);
+  }
+  function showAIView(v) {
+    aiView = v;
+    $('#aiLog').hidden = v !== 'chat'; $('#aiList').hidden = v !== 'list';
+    $('#aiChips').hidden = v !== 'chat';
+    $('#aiListBtn').textContent = v === 'list' ? 'Назад к чату' : 'Список вопросов (100)';
+    if (v === 'list' && !$('#aiList').childElementCount) {
+      var box = $('#aiList');
+      CATS.forEach(function (c, ci) {
+        box.append(h('h3', { text: c }));
+        KB.filter(function (e) { return e.c === ci; }).forEach(function (e) {
+          box.append(h('button', { type: 'button', class: 'qbtn', text: e.q, onclick: function () { aiAsk(e.q); } }));
+        });
+      });
+    }
+  }
+  function prepAI() {
+    showAIView('chat');
+    if (!$('#aiLog').childElementCount) aiSay('Привет! Я OSAGR AI, простой помощник браузера. Я отвечаю на 100 вопросов и считаю примеры вроде 25*4. Спросите что-нибудь или откройте список вопросов.', 'bot');
+    paintAIChips();
+    $('#aiInput').focus();
+  }
+
+  /* ---- wiring ---- */
+  fillEngineSelect($('#barEngine')); fillEngineSelect($('#homeEngine'));
+  $('#barEngine').addEventListener('change', function (e) { setEngine(e.target.value); });
+  $('#homeEngine').addEventListener('change', function (e) { setEngine(e.target.value); });
+  bindSearch($('#barForm'), $('#barInput'));
+  bindSearch($('#homeForm'), $('#homeInput'));
+
+  var tryBox = $('#tryChips');
+  TRY.forEach(function (q) { tryBox.append(h('button', { type: 'button', class: 'chip', text: q, onclick: function () { doSearch(q); } })); });
+
+  $('#newTab').addEventListener('click', function () { newTab(false); });
+  $('#newIncog').addEventListener('click', function () { newTab(true); });
+  $('#homeBtn').addEventListener('click', function () { var t = cur(); t.view = 'home'; t.q = ''; render(); $('#homeInput').focus({ preventScroll: true }); });
+  $('#histBtn').addEventListener('click', function () { togglePanel('hist'); });
+  $('#histFilter').addEventListener('input', function () { renderHistory(); });
+  $('#aiBtn').addEventListener('click', function () {
+    if (!premium) { openModal('Помощник OSAGR AI входит в Premium. Введите промокод, чтобы открыть его.'); modalTrigger = $('#aiBtn'); }
+    else togglePanel('ai');
+  });
+  $('#premBtn').addEventListener('click', function () { openModal(); });
+  $('#scrim').addEventListener('click', function () { closePanels(); });
+  document.querySelectorAll('[data-close]').forEach(function (b) {
+    b.addEventListener('click', function () { if (!$('#premModal').hidden) closeModal(); else closePanels(); });
+  });
+  $('#premModal').addEventListener('click', function (e) { if (e.target === e.currentTarget) closeModal(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!$('#premModal').hidden) closeModal(); else if (openName) closePanels();
+  });
+
+  $('#premForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('#promo').value.trim();
+    if (v && cyrb53(v) === PROMO_HASH) {
+      setPremium(true); closeModal(true); toast('Premium включён'); openPanel('ai');
+    } else {
+      var err = $('#premErr');
+      err.textContent = v ? 'Неверный промокод. Проверьте регистр букв и попробуйте ещё раз.' : 'Введите промокод.';
+      err.hidden = false;
+      var f = $('#premForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
+      $('#promo').focus();
+    }
+  });
+  $('#premForm').addEventListener('animationend', function (e) { e.currentTarget.classList.remove('shake'); });
+  $('#premOpenAI').addEventListener('click', function () { closeModal(true); openPanel('ai'); });
+  $('#premOff').addEventListener('click', function () { setPremium(false); closeModal(); toast('Premium отключён'); });
+
+  $('#aiForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('#aiInput').value; $('#aiInput').value = '';
+    aiAsk(v);
+  });
+  $('#aiListBtn').addEventListener('click', function () { showAIView(aiView === 'list' ? 'chat' : 'list'); });
+
+  paintPremium();
+  newTab(false);
+  try { $('#homeInput').focus({ preventScroll: true }); } catch (e) {}
+})();
+</script>
+
+</body></html>
